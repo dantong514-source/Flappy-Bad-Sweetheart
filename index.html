@@ -1,0 +1,1383 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Flappy Bird - 音乐社区版</title>
+    <style>
+        html, body {
+            margin: 0; padding: 0;
+            width: 100%; height: 100%;
+            overflow: hidden;
+            background: #000;
+            touch-action: none;
+        }
+        #gameWrap {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+        }
+        #gameCanvas {
+            display: block;
+            background: #4EC0CA;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameWrap">
+        <canvas id="gameCanvas"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const LOGIC_W = 540;
+        const LOGIC_H = 960;
+        canvas.width = LOGIC_W;
+        canvas.height = LOGIC_H;
+
+        function resizeCanvas() {
+            const winW = window.innerWidth;
+            const winH = window.innerHeight;
+            const scale = Math.min(winW / LOGIC_W, winH / LOGIC_H);
+            canvas.style.width = (LOGIC_W * scale) + 'px';
+            canvas.style.height = (LOGIC_H * scale) + 'px';
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        const images = {
+            front: ['front1.png', 'front2.png', 'front3.png', 'front4.png', 'front5.png', 'front6.png', 'front7.png', 'front8.png', 'front9.png'],
+            side:  ['side1.png',  'side2.png',  'side3.png', 'side4.png', 'side5.png', 'side6.png', 'side7.png', 'side8.png', 'side9.png'],
+            coin: 'coin.png',
+            coinDouble: 'coins.png', 
+            prop: 'prop.png', 
+            backgrounds: ['bg.png', 'bg2.png', 'bg3.png', 'bg4.png', 'bg5.png', 'bg6.png', 'bg7.png', 'bg8.png', 'bg9.png', 'bg10.png'],
+            pillar: 'pillar.png',
+            brokenHeart: 'broken_heart.png',
+            intro: ['jj.png', 'jj2.png', 'jj3.png'],
+            tutorial: 'image.png' // 新手教程图片
+        };
+
+        const bgNames = ['默认舞台', '排练房', '野声社区', 'VOX', '音乐教室', '意大利风情街', '黄色电话亭', '黄鹤楼', '武汉大学', '东湖'];
+        const bgDescs = [
+            '虚假的露天音乐节', '地下室的噪音', '作者的精神老家', '洪山区光谷步行街live house', 
+            '梦开始的地方', '我送你到路口', '武汉某知名emo乐队MV根据地', '武汉知名景点', 
+            'Sakura！', '作者从未去过的地方'
+        ];
+        
+        const characterNames = ['鹤鸣羊', '新世纪噪音小烦', '姜姜'];
+        const skinPages = [[0, 1, 2], [5, 3, 7], [6, 4, 8]];
+
+        const musicNames = [
+            '银色山坡', '我总是不懂你的意思', 'Stupidest Lover', '浪费了现在', 'Avian', '以前我也喜欢模仿美国人那样把爱挂在嘴上',
+            'Rainy Nonsense', '七分钟的机会', '好朋友之歌', '该死的车站', '昏沉下雨天', '骑车去芬兰',
+            '没有时间的手表', '夏日的转场', '红色的下午', '自然而然', 'I Do What I Wanna Do', '你往远去的那天'
+        ];
+        const musicIds = ['bgm', 'bgm2', 'bgm3', 'bgm4', 'bgm5', 'bgm6', 'bgm7', 'bgm8', 'bgm9', 'bgm10', 'bgm11', 'bgm12', 'bgm13', 'bgm14', 'bgm15', 'bgm16', 'bgm17', 'bgm18'];
+
+        const sounds = {
+            jump: 'jump.mp3', score: 'score.mp3', coin: 'coin.mp3', fail: 'fail.mp3', 
+            bgm: 'bgm.mp3', bgm2: 'bgm2.mp3', bgm3: 'bgm3.mp3', bgm4: 'bgm4.mp3', bgm5: 'bgm5.mp3', bgm6: 'bgm6.mp3',
+            bgm7: 'bgm7.mp3', bgm8: 'bgm8.mp3', bgm9: 'bgm9.mp3', bgm10: 'bgm10.mp3', bgm11: 'bgm11.mp3', bgm12: 'bgm12.mp3', 
+            bgm13: 'bgm13.mp3', bgm14: 'bgm14.mp3', bgm15: 'bgm15.mp3', bgm16: 'bgm16.mp3', bgm17: 'bgm17.mp3', bgm18: 'bgm18.mp3',
+            prop: 'prop.mp3' 
+        };
+
+        const STORAGE_KEYS = {
+            totalCoin: 'flappy_total_coin', bestCoin: 'flappy_best_coin', bestScore: 'flappy_best_score',
+            unlockedBgs: 'flappy_unlocked_bgs', unlockedBgm: 'flappy_unlocked_bgm', unlockedSkins: 'flappy_unlocked_skins',
+            currentBg: 'flappy_current_bg', isBgmOn: 'flappy_bgm_on', currentBgm: 'flappy_current_bgm'
+        };
+        
+        function getTotalCoin() { return parseInt(localStorage.getItem(STORAGE_KEYS.totalCoin) || '0', 10); }
+        function getBestCoin() { return parseInt(localStorage.getItem(STORAGE_KEYS.bestCoin) || '0', 10); }
+        function getBestScore() { return parseInt(localStorage.getItem(STORAGE_KEYS.bestScore) || '0', 10); }
+        
+        function getUnlockedBgs() { let saved = localStorage.getItem(STORAGE_KEYS.unlockedBgs); return saved ? JSON.parse(saved) : [0]; }
+        function getUnlockedBgms() { let saved = localStorage.getItem(STORAGE_KEYS.unlockedBgm); return saved ? JSON.parse(saved) : ['bgm']; }
+        function getUnlockedSkins() { let saved = localStorage.getItem(STORAGE_KEYS.unlockedSkins); return saved ? JSON.parse(saved) : [0, 1, 2]; }
+
+        function getCurrentBg() { 
+            let saved = localStorage.getItem(STORAGE_KEYS.currentBg);
+            if (saved === null) return 0;
+            let val = parseInt(saved, 10);
+            return isNaN(val) ? 0 : val;
+        }
+        function getCurrentBgm() { return localStorage.getItem(STORAGE_KEYS.currentBgm) || 'bgm'; }
+        function getBgmStatus() { return localStorage.getItem(STORAGE_KEYS.isBgmOn) !== 'false'; }
+
+        const loadImage = (url) => new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = () => reject(new Error('加载失败: ' + url));
+            img.src = url;
+        });
+
+        function getTrimmedImage(img) {
+            if (!img) return null;
+            const c = document.createElement('canvas');
+            c.width = img.width; c.height = img.height;
+            const cx = c.getContext('2d');
+            cx.drawImage(img, 0, 0);
+            let imgData;
+            try { imgData = cx.getImageData(0, 0, c.width, c.height); } catch(e) { return img; }
+            const data = imgData.data;
+            let minX = c.width, maxX = 0, minY = c.height, maxY = 0, hasPixel = false;
+            for (let y = 0; y < c.height; y++) {
+                for (let x = 0; x < c.width; x++) {
+                    if (data[(y * c.width + x) * 4 + 3] > 10) {
+                        if (x < minX) minX = x; if (x > maxX) maxX = x;
+                        if (y < minY) minY = y; if (y > maxY) maxY = y;
+                        hasPixel = true;
+                    }
+                }
+            }
+            if (!hasPixel) return img;
+            const trimW = maxX - minX + 1, trimH = maxY - minY + 1;
+            const trimmedCanvas = document.createElement('canvas');
+            trimmedCanvas.width = trimW; trimmedCanvas.height = trimH;
+            trimmedCanvas.getContext('2d').drawImage(img, minX, minY, trimW, trimH, 0, 0, trimW, trimH);
+            return trimmedCanvas;
+        }
+
+        const audioCache = {};
+        function loadAudio(name, url) {
+            const audio = new Audio();
+            audio.src = url; audio.preload = 'auto'; 
+            audio.loop = false; 
+            audioCache[name] = audio;
+        }
+
+        function playSound(name) {
+            if (!getBgmStatus()) return; 
+            if (audioCache[name]) {
+                if (name === 'coin' || name === 'prop') audioCache[name].volume = 0.18; 
+                else audioCache[name].volume = 1.0;
+                audioCache[name].currentTime = 0;
+                audioCache[name].play().catch(e => {});
+            }
+        }
+
+        function stopSound(name) {
+            if (audioCache[name]) {
+                audioCache[name].pause();
+                audioCache[name].currentTime = 0;
+            }
+        }
+
+        let bgmList = [];
+        let bgmIndex = 0;
+
+        function buildBgmPlaylist() {
+            bgmList = [];
+            let unlocked = getUnlockedBgms();
+            if (!Array.isArray(unlocked) || unlocked.length === 0) unlocked = ['bgm'];
+            for (let id of musicIds) { if (unlocked.includes(id)) bgmList.push(id); }
+            if (bgmList.length === 0) bgmList.push('bgm');
+            const curr = getCurrentBgm();
+            bgmIndex = bgmList.indexOf(curr) !== -1 ? bgmList.indexOf(curr) : 0;
+            if (!bgmList.includes(curr)) localStorage.setItem(STORAGE_KEYS.currentBgm, bgmList[0]);
+        }
+
+        function playNextBgm() {
+            if (bgmList.length === 0) return;
+            bgmIndex = (bgmIndex + 1) % bgmList.length;
+            const nextBgm = bgmList[bgmIndex];
+            localStorage.setItem(STORAGE_KEYS.currentBgm, nextBgm);
+            if (getBgmStatus()) {
+                for (let k in audioCache) { if (k.startsWith('bgm')) audioCache[k].pause(); }
+                if (audioCache[nextBgm]) { audioCache[nextBgm].currentTime = 0; audioCache[nextBgm].play().catch(err => {}); }
+            }
+        }
+
+        function playPrevBgm() {
+            if (bgmList.length === 0) return;
+            bgmIndex = (bgmIndex - 1 + bgmList.length) % bgmList.length;
+            const prevBgm = bgmList[bgmIndex];
+            localStorage.setItem(STORAGE_KEYS.currentBgm, prevBgm);
+            if (getBgmStatus()) {
+                for (let k in audioCache) { if (k.startsWith('bgm')) audioCache[k].pause(); }
+                if (audioCache[prevBgm]) { audioCache[prevBgm].currentTime = 0; audioCache[prevBgm].play().catch(err => {}); }
+            }
+        }
+
+        function setupAudioEventListeners() {
+            for (let key in sounds) {
+                if (key.startsWith('bgm')) {
+                    audioCache[key].addEventListener('ended', () => {
+                        if (getBgmStatus()) playNextBgm();
+                    });
+                }
+            }
+        }
+
+        const allSrcs = [
+            ...images.front, ...images.side, ...images.backgrounds,
+            images.coin, images.coinDouble, images.prop, images.pillar, images.brokenHeart,
+            ...images.intro, images.tutorial
+        ];
+        
+        Promise.all(allSrcs.map(loadImage)).then(imgs => {
+            for (let key in sounds) loadAudio(key, sounds[key]);
+            setupAudioEventListeners();
+            buildBgmPlaylist();
+
+            const forceStartBgm = () => {
+                if (getBgmStatus()) {
+                    const curr = getCurrentBgm();
+                    if (audioCache[curr] && audioCache[curr].paused) audioCache[curr].play().catch(e => {});
+                }
+            };
+            document.addEventListener('mousemove', forceStartBgm, { once: true });
+            document.addEventListener('touchstart', forceStartBgm, { once: true });
+            document.addEventListener('click', forceStartBgm, { once: true });
+
+            const frontImgs = []; const sideImgs = [];
+            for(let i=0; i<9; i++) {
+                frontImgs.push(getTrimmedImage(imgs[i]));
+                sideImgs.push(getTrimmedImage(imgs[i+9]));
+            }
+            
+            const tempFront1 = frontImgs[1];
+            frontImgs[1] = frontImgs[3];
+            frontImgs[3] = tempFront1;
+
+            const tempSide1 = sideImgs[1];
+            sideImgs[1] = sideImgs[3];
+            sideImgs[3] = tempSide1;
+
+            const bgImgs = imgs.slice(18, 28);
+            const coinImg = imgs[28], coinDoubleImg = imgs[29], propImg = imgs[30], pillarImg = imgs[31], brokenHeartImg = imgs[32];
+            const jjImgs = [imgs[33], imgs[34], imgs[35]];
+            const tutorialImg = imgs[36];
+
+            const bird = { x: 120, y: 480, width: 68, height: 68, velocity: 0, gravity: 0.65, jump: -9.8, radius: 24 };
+            const pipes = [];
+            let score = 0, coinScore = 0, runTotalCoin = 0;
+            let lives = 3, invincible = false, invincibleTimer = 0, isBlinking = false, lastRunNewCoinRecord = false;
+            let isDoubleCoin = false, doubleCoinTimer = 0; const doubleCoinDuration = 360;
+            let pipeCountSinceLastProp = 0;
+            
+            let isPaused = false;
+
+            let gameState = 'select_role';
+            let currentPos = 0;
+            let selectedRoleIndex = skinPages[0][0]; 
+            let currentSideImg = null;
+            let difficultyLevel = 1;
+            
+            let currentBgIndex = getCurrentBg();
+            let unlockedBgs = getUnlockedBgs();
+            let unlockedBgms = getUnlockedBgms();
+            let unlockedSkins = getUnlockedSkins();
+
+            const pipeWidth = 140, pipeSpacing = 380; 
+
+            let rolePage = 0; 
+            const cardW = 145, cardH = 180, cardGapX = 20;
+            const totalW = cardW * 3 + cardGapX * 2;
+            const cardStartX = (LOGIC_W - totalW) / 2;
+            const cardStartY = LOGIC_H / 2 - 80; 
+            const roleArrowLeftRect = { x: 20, y: cardStartY + cardH / 2 - 15, w: 30, h: 30 };
+            const roleArrowRightRect = { x: LOGIC_W - 50, y: cardStartY + cardH / 2 - 15, w: 30, h: 30 };
+
+            const prevPageRect = { x: 50, y: 850, w: 100, h: 50 };
+            const nextPageRect = { x: LOGIC_W - 150, y: 850, w: 100, h: 50 };
+            const prevMusicPageRect = { x: 60, y: 850, w: 80, h: 40 };
+            const nextMusicPageRect = { x: LOGIC_W - 140, y: 850, w: 80, h: 40 };
+            
+            const gridStartX = (LOGIC_W - (120 * 2 + 40)) / 2, gridStartY = 230, gridCardW = 120, gridCardH = 170, gridGapX = 40, gridGapY = 30;
+            const musicStartX = (LOGIC_W - 400) / 2, musicStartY = 230, musicCardW = 400, musicCardH = 80, musicGapY = 20;
+
+            let shopCategory = 'bg', shopPage = 0, musicPage = 0; 
+            let previewIndex = -1, previewBgmIndex = -1, previewSkinIndex = -1;
+            let previewIntroIndex = -1; 
+            let previewTutorial = false; 
+
+            let confirmFocus = 0; 
+            const confirmYesRect = { x: LOGIC_W / 2 - 110, y: LOGIC_H / 2 + 30, w: 90, h: 44 }, confirmNoRect = { x: LOGIC_W / 2 + 20, y: LOGIC_H / 2 + 30, w: 90, h: 44 };
+            const bgmConfirmYesRect = { x: LOGIC_W / 2 - 110, y: LOGIC_H / 2 + 40, w: 100, h: 50 }, bgmConfirmNoRect = { x: LOGIC_W / 2 + 10, y: LOGIC_H / 2 + 40, w: 100, h: 50 };
+            
+            const closePreviewRect = { x: LOGIC_W / 2 - 140, y: LOGIC_H - 150, w: 140, h: 50 }, actionPreviewRect = { x: LOGIC_W / 2 + 20, y: LOGIC_H - 150, w: 140, h: 50 };
+            
+            const shopBtnRect = { x: LOGIC_W - 140, y: 30, w: 110, h: 50 }; 
+            const tutorialBtnRect = { x: 30, y: 85, w: 110, h: 36 }; 
+            const bgmBtnRect = { x: LOGIC_W - 140, y: 90, w: 110, h: 36 }; 
+            
+            const shopBackRect = { x: 30, y: 30, w: 100, h: 50 };
+            const catBgRect = { x: 30, y: 150, w: 100, h: 50 }, catMusicRect = { x: 150, y: 150, w: 100, h: 50 }, catSkinRect = { x: 270, y: 150, w: 100, h: 50 }, catIntroRect = { x: 390, y: 150, w: 100, h: 50 };
+            const diffArrowLeftRect = { x: 70, y: LOGIC_H / 2 - 75, w: 50, h: 50 }, diffArrowRightRect = { x: LOGIC_W - 120, y: LOGIC_H / 2 - 75, w: 50, h: 50 };
+            const pauseBtnRect = { x: LOGIC_W - 140, y: 195, w: 110, h: 36 };
+            const resumeBtnRect = { x: LOGIC_W / 2 - 50, y: LOGIC_H / 2 + 60, w: 100, h: 60 };
+
+            function toggleBgm() {
+                let isOn = getBgmStatus();
+                if (isOn) { for(let k in audioCache) { if(k.startsWith('bgm')) audioCache[k].pause(); } localStorage.setItem(STORAGE_KEYS.isBgmOn, 'false'); } 
+                else { const curr = getCurrentBgm(); if (audioCache[curr]) audioCache[curr].play().catch(e => {}); localStorage.setItem(STORAGE_KEYS.isBgmOn, 'true'); }
+            }
+
+            function drawBgmBtn(x, y) {
+                ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.strokeStyle = 'white'; ctx.lineWidth = 2;
+                roundRect(ctx, x, y, bgmBtnRect.w, bgmBtnRect.h, 10); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = 'white'; ctx.font = 'bold 18px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(getBgmStatus() ? '♪ 音乐: 开' : '✕ 音乐: 关', x + bgmBtnRect.w / 2, y + bgmBtnRect.h / 2);
+            }
+
+            function drawPauseBtn(x, y) {
+                ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.strokeStyle = 'white'; ctx.lineWidth = 2;
+                roundRect(ctx, x, y, pauseBtnRect.w, pauseBtnRect.h, 10); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = 'white'; ctx.font = 'bold 18px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText('❚❚ 暂停', x + pauseBtnRect.w / 2, y + pauseBtnRect.h / 2);
+            }
+
+            function drawPageBtn(x, y, w, h, text) {
+                ctx.fillStyle = '#ffffff'; roundRect(ctx, x, y, w, h, 8); ctx.fill();
+                ctx.fillStyle = '#000000'; ctx.font = 'bold 20px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(text, x + w / 2, y + h / 2);
+            }
+
+            canvas.addEventListener('click', (e) => {
+                const rect = canvas.getBoundingClientRect();
+                handleInput((e.clientX - rect.left) * (LOGIC_W / rect.width), (e.clientY - rect.top) * (LOGIC_H / rect.height), null);
+            });
+            canvas.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                const rect = canvas.getBoundingClientRect(); const t = e.touches[0];
+                handleInput((t.clientX - rect.left) * (LOGIC_W / rect.width), (t.clientY - rect.top) * (LOGIC_H / rect.height), null);
+            }, { passive: false });
+
+            document.addEventListener('keydown', (e) => {
+                if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+                
+                if (e.code === 'KeyS') { toggleBgm(); return; }
+                if (e.code === 'KeyA') { playPrevBgm(); return; }
+                if (e.code === 'KeyD') { playNextBgm(); return; }
+
+                if (gameState === 'playing' && !isPaused && e.code === 'KeyW') {
+                    isPaused = true;
+                    invincible = true; invincibleTimer = 60; isBlinking = false; 
+                    if (getBgmStatus()) { const curr = getCurrentBgm(); if (audioCache[curr]) audioCache[curr].pause(); }
+                    return;
+                }
+                
+                if (isPaused && gameState === 'playing' && e.code === 'Space') {
+                    isPaused = false;
+                    invincible = true; invincibleTimer = 60; isBlinking = false; 
+                    if (getBgmStatus()) { const curr = getCurrentBgm(); if (audioCache[curr]) audioCache[curr].play().catch(err => {}); }
+                    return;
+                }
+                
+                if (isPaused && gameState === 'playing') return;
+
+                handleInput(null, null, e.code);
+            });
+
+            function handleInput(mx, my, keyCode) {
+                if (isPaused && gameState === 'playing') {
+                    if (mx !== null && mx >= resumeBtnRect.x && mx <= resumeBtnRect.x + resumeBtnRect.w && my >= resumeBtnRect.y && my <= resumeBtnRect.y + resumeBtnRect.h) {
+                        isPaused = false;
+                        invincible = true; invincibleTimer = 60; isBlinking = false; 
+                        if (getBgmStatus()) { const curr = getCurrentBgm(); if (audioCache[curr]) audioCache[curr].play().catch(err => {}); }
+                    }
+                    return; 
+                }
+
+                if (mx !== null) {
+                    if (gameState === 'select_role' || gameState === 'shop') {
+                        if (mx >= bgmBtnRect.x && mx <= bgmBtnRect.x + bgmBtnRect.w && my >= bgmBtnRect.y && my <= bgmBtnRect.y + bgmBtnRect.h) { toggleBgm(); return; }
+                    }
+                    if (gameState === 'playing' || gameState === 'over') {
+                        let gameBgmRect = { x: LOGIC_W - 140, y: 145, w: 110, h: 36 };
+                        if (mx >= gameBgmRect.x && mx <= gameBgmRect.x + gameBgmRect.w && my >= gameBgmRect.y && my <= gameBgmRect.y + gameBgmRect.h) { toggleBgm(); return; }
+                        
+                        if (gameState === 'playing' && mx >= pauseBtnRect.x && mx <= pauseBtnRect.x + pauseBtnRect.w && my >= pauseBtnRect.y && my <= pauseBtnRect.y + pauseBtnRect.h) {
+                            isPaused = true;
+                            invincible = true; invincibleTimer = 60; isBlinking = false; 
+                            if (getBgmStatus()) { const curr = getCurrentBgm(); if (audioCache[curr]) audioCache[curr].pause(); }
+                            return;
+                        }
+                    }
+                }
+
+                if (previewTutorial) {
+                    previewTutorial = false;
+                    return;
+                }
+
+                if (previewIntroIndex !== -1) {
+                    previewIntroIndex = -1;
+                    return;
+                }
+
+                if (previewIndex !== -1) {
+                    if (keyCode === 'Escape' || (mx !== null && mx >= closePreviewRect.x && mx <= closePreviewRect.x + closePreviewRect.w && my >= closePreviewRect.y && my <= closePreviewRect.y + closePreviewRect.h)) { previewIndex = -1; return; }
+                    if (mx !== null && mx >= actionPreviewRect.x && mx <= actionPreviewRect.x + actionPreviewRect.w && my >= actionPreviewRect.y && my <= actionPreviewRect.y + actionPreviewRect.h) {
+                        if (unlockedBgs.includes(previewIndex)) {
+                            currentBgIndex = previewIndex; localStorage.setItem(STORAGE_KEYS.currentBg, currentBgIndex); previewIndex = -1;
+                        } else {
+                            if (getTotalCoin() >= 30) {
+                                localStorage.setItem(STORAGE_KEYS.totalCoin, getTotalCoin() - 30);
+                                unlockedBgs.push(previewIndex); localStorage.setItem(STORAGE_KEYS.unlockedBgs, JSON.stringify(unlockedBgs));
+                                currentBgIndex = previewIndex; localStorage.setItem(STORAGE_KEYS.currentBg, currentBgIndex); previewIndex = -1; playSound('coin');
+                            }
+                        }
+                        return;
+                    }
+                    if (mx !== null && (mx < closePreviewRect.x || mx > closePreviewRect.x + closePreviewRect.w || my < closePreviewRect.y || my > closePreviewRect.y + closePreviewRect.h)) {
+                        if (mx < actionPreviewRect.x || mx > actionPreviewRect.x + actionPreviewRect.w || my < actionPreviewRect.y || my > actionPreviewRect.y + actionPreviewRect.h) previewIndex = -1;
+                    }
+                    return;
+                }
+
+                if (previewBgmIndex !== -1) {
+                    if (keyCode === 'Escape' || (mx !== null && mx >= bgmConfirmNoRect.x && mx <= bgmConfirmNoRect.x + bgmConfirmNoRect.w && my >= bgmConfirmNoRect.y && my <= bgmConfirmNoRect.y + bgmConfirmNoRect.h)) { previewBgmIndex = -1; return; }
+                    if (mx !== null && mx >= bgmConfirmYesRect.x && mx <= bgmConfirmYesRect.x + bgmConfirmYesRect.w && my >= bgmConfirmYesRect.y && my <= bgmConfirmYesRect.y + bgmConfirmYesRect.h) {
+                        const bgmId = musicIds[previewBgmIndex];
+                        if (unlockedBgms.includes(bgmId)) {
+                            localStorage.setItem(STORAGE_KEYS.currentBgm, bgmId); buildBgmPlaylist();
+                            if (getBgmStatus()) {
+                                for(let k in audioCache) { if(k.startsWith('bgm')) audioCache[k].pause(); }
+                                if (audioCache[bgmId]) { audioCache[bgmId].currentTime = 0; audioCache[bgmId].play().catch(e=>{}); }
+                            }
+                            previewBgmIndex = -1;
+                        } else {
+                            if (getTotalCoin() >= 30) {
+                                localStorage.setItem(STORAGE_KEYS.totalCoin, getTotalCoin() - 30);
+                                unlockedBgms.push(bgmId); localStorage.setItem(STORAGE_KEYS.unlockedBgm, JSON.stringify(unlockedBgms));
+                                localStorage.setItem(STORAGE_KEYS.currentBgm, bgmId); buildBgmPlaylist();
+                                if (getBgmStatus()) {
+                                    for(let k in audioCache) { if(k.startsWith('bgm')) audioCache[k].pause(); }
+                                    if (audioCache[bgmId]) { audioCache[bgmId].currentTime = 0; audioCache[bgmId].play().catch(e=>{}); }
+                                }
+                                previewBgmIndex = -1; playSound('coin');
+                            }
+                        }
+                        return;
+                    }
+                    if (mx !== null) { previewBgmIndex = -1; return; }
+                    return;
+                }
+
+                if (previewSkinIndex !== -1) {
+                    if (keyCode === 'Escape' || (mx !== null && mx >= closePreviewRect.x && mx <= closePreviewRect.x + closePreviewRect.w && my >= closePreviewRect.y && my <= closePreviewRect.y + closePreviewRect.h)) { previewSkinIndex = -1; return; }
+                    if (mx !== null && mx >= actionPreviewRect.x && mx <= actionPreviewRect.x + actionPreviewRect.w && my >= actionPreviewRect.y && my <= actionPreviewRect.y + actionPreviewRect.h) {
+                        if (!unlockedSkins.includes(previewSkinIndex)) {
+                            if (getTotalCoin() >= 30) {
+                                localStorage.setItem(STORAGE_KEYS.totalCoin, getTotalCoin() - 30);
+                                unlockedSkins.push(previewSkinIndex); localStorage.setItem(STORAGE_KEYS.unlockedSkins, JSON.stringify(unlockedSkins));
+                                previewSkinIndex = -1; playSound('coin');
+                            }
+                        } else { previewSkinIndex = -1; }
+                        return;
+                    }
+                    if (mx !== null && (mx < closePreviewRect.x || mx > closePreviewRect.x + closePreviewRect.w || my < closePreviewRect.y || my > closePreviewRect.y + closePreviewRect.h)) {
+                        if (mx < actionPreviewRect.x || mx > actionPreviewRect.x + actionPreviewRect.w || my < actionPreviewRect.y || my > actionPreviewRect.y + actionPreviewRect.h) previewSkinIndex = -1;
+                    }
+                    return;
+                }
+
+                if (gameState === 'select_role') {
+                    if (mx !== null && mx >= shopBtnRect.x && mx <= shopBtnRect.x + shopBtnRect.w && my >= shopBtnRect.y && my <= shopBtnRect.y + shopBtnRect.h) {
+                        gameState = 'shop'; shopCategory = 'bg'; shopPage = 0; return;
+                    }
+                    if (mx !== null && mx >= tutorialBtnRect.x && mx <= tutorialBtnRect.x + tutorialBtnRect.w && my >= tutorialBtnRect.y && my <= tutorialBtnRect.y + tutorialBtnRect.h) {
+                        previewTutorial = true; return;
+                    }
+                    
+                    if (mx !== null && mx >= roleArrowLeftRect.x && mx <= roleArrowLeftRect.x + roleArrowLeftRect.w && my >= roleArrowLeftRect.y && my <= roleArrowLeftRect.y + roleArrowLeftRect.h) {
+                        if (rolePage > 0) { rolePage--; currentPos = rolePage * 3; selectedRoleIndex = skinPages[rolePage][0]; }
+                        return;
+                    }
+                    if (mx !== null && mx >= roleArrowRightRect.x && mx <= roleArrowRightRect.x + roleArrowRightRect.w && my >= roleArrowRightRect.y && my <= roleArrowRightRect.y + roleArrowRightRect.h) {
+                        if (rolePage < 2) { rolePage++; currentPos = rolePage * 3; selectedRoleIndex = skinPages[rolePage][0]; }
+                        return;
+                    }
+
+                    if (keyCode === 'ArrowLeft') {
+                        if (rolePage > 0) { rolePage--; currentPos = rolePage * 3; selectedRoleIndex = skinPages[rolePage][0]; }
+                    } else if (keyCode === 'ArrowRight') {
+                        if (rolePage < 2) { rolePage++; currentPos = rolePage * 3; selectedRoleIndex = skinPages[rolePage][0]; }
+                    } else if (keyCode === 'Enter' || keyCode === 'Space') {
+                        gameState = 'confirm_role'; confirmFocus = 0;
+                    } else if (mx !== null) {
+                        for (let c = 0; c < 3; c++) {
+                            const i = skinPages[rolePage][c];
+                            const cx = cardStartX + c * (cardW + cardGapX);
+                            const cy = cardStartY;
+                            if (mx >= cx && mx <= cx + cardW && my >= cy && my <= cy + cardH) {
+                                currentPos = rolePage * 3 + c;
+                                if (unlockedSkins.includes(i)) { selectedRoleIndex = i; gameState = 'confirm_role'; confirmFocus = 0; } 
+                                else { gameState = 'shop'; shopCategory = 'skin'; previewSkinIndex = i; }
+                                return;
+                            }
+                        }
+                    }
+                } else if (gameState === 'confirm_role') {
+                    if (keyCode === 'Enter' || keyCode === 'Space') {
+                        if (confirmFocus === 0) { currentSideImg = sideImgs[selectedRoleIndex]; gameState = 'select_diff'; }
+                        else gameState = 'select_role';
+                    } else if (keyCode === 'KeyX' || keyCode === 'Escape') gameState = 'select_role';
+                    else if (keyCode === 'ArrowLeft') confirmFocus = 0;
+                    else if (keyCode === 'ArrowRight') confirmFocus = 1;
+                    else if (mx !== null) {
+                        if (mx >= confirmYesRect.x && mx <= confirmYesRect.x + confirmYesRect.w && my >= confirmYesRect.y && my <= confirmYesRect.y + confirmYesRect.h) { currentSideImg = sideImgs[selectedRoleIndex]; gameState = 'select_diff'; }
+                        else if (mx >= confirmNoRect.x && mx <= confirmNoRect.x + confirmNoRect.w && my >= confirmNoRect.y && my <= confirmNoRect.y + confirmNoRect.h) gameState = 'select_role';
+                    }
+                } else if (gameState === 'shop') {
+                    if (keyCode === 'Escape' || (mx !== null && mx >= shopBackRect.x && mx <= shopBackRect.x + shopBackRect.w && my >= shopBackRect.y && my <= shopBackRect.y + shopBackRect.h)) { gameState = 'select_role'; return; }
+                    if (keyCode === 'KeyX' && shopCategory === 'music' && musicPage > 0) { gameState = 'select_role'; return; }
+
+                    if (keyCode === 'ArrowLeft' || keyCode === 'ArrowRight') {
+                        if (shopCategory === 'bg') {
+                            if (keyCode === 'ArrowLeft' && shopPage === 1) shopPage = 0;
+                            else if (keyCode === 'ArrowRight' && shopPage === 0) shopPage = 1;
+                        } else if (shopCategory === 'music') {
+                            if (keyCode === 'ArrowLeft' && musicPage > 0) musicPage--;
+                            else if (keyCode === 'ArrowRight' && musicPage < 2) musicPage++;
+                        }
+                        return;
+                    }
+
+                    if (mx !== null) {
+                        if (mx >= catBgRect.x && mx <= catBgRect.x + catBgRect.w && my >= catBgRect.y && my <= catBgRect.y + catBgRect.h) { shopCategory = 'bg'; shopPage=0; return; }
+                        if (mx >= catMusicRect.x && mx <= catMusicRect.x + catMusicRect.w && my >= catMusicRect.y && my <= catMusicRect.y + catMusicRect.h) { shopCategory = 'music'; musicPage = 0; return; }
+                        if (mx >= catSkinRect.x && mx <= catSkinRect.x + catSkinRect.w && my >= catSkinRect.y && my <= catSkinRect.y + catSkinRect.h) { shopCategory = 'skin'; return; }
+                        if (mx >= catIntroRect.x && mx <= catIntroRect.x + catIntroRect.w && my >= catIntroRect.y && my <= catIntroRect.y + catIntroRect.h) { shopCategory = 'intro'; return; }
+
+                        if (shopCategory === 'bg') {
+                            if (shopPage === 0 && mx >= nextPageRect.x && mx <= nextPageRect.x + nextPageRect.w && my >= nextPageRect.y && my <= nextPageRect.y + nextPageRect.h) { shopPage = 1; return; }
+                            if (shopPage === 1 && mx >= prevPageRect.x && mx <= prevPageRect.x + prevPageRect.w && my >= prevPageRect.y && my <= prevPageRect.y + prevPageRect.h) { shopPage = 0; return; }
+                            for (let i = 0; i < 6; i++) {
+                                const cx = gridStartX + (i % 2) * (gridCardW + gridGapX);
+                                const cy = gridStartY + Math.floor(i / 2) * (gridCardH + gridGapY);
+                                if (mx >= cx && mx <= cx + gridCardW && my >= cy && my <= cy + gridCardH) {
+                                    let realIndex = shopPage === 0 ? i : i + 6;
+                                    if (shopPage === 1 && i >= 4) return;
+                                    previewIndex = realIndex; return;
+                                }
+                            }
+                        } else if (shopCategory === 'music') {
+                            if (musicPage > 0 && mx >= prevMusicPageRect.x && mx <= prevMusicPageRect.x + prevMusicPageRect.w && my >= prevMusicPageRect.y && my <= prevMusicPageRect.y + prevMusicPageRect.h) { musicPage--; return; }
+                            if (musicPage < 2 && mx >= nextMusicPageRect.x && mx <= nextMusicPageRect.x + nextMusicPageRect.w && my >= nextMusicPageRect.y && my <= nextMusicPageRect.y + nextMusicPageRect.h) { musicPage++; return; }
+                            for (let i = 0; i < 6; i++) {
+                                const cy = musicStartY + i * (musicCardH + musicGapY);
+                                if (mx >= musicStartX && mx <= musicStartX + musicCardW && my >= cy && my <= cy + musicCardH) {
+                                    let realIndex = musicPage * 6 + i;
+                                    if (realIndex < musicNames.length) previewBgmIndex = realIndex;
+                                    return;
+                                }
+                            }
+                        } else if (shopCategory === 'skin') {
+                            const colW = 140, startX = (LOGIC_W - (colW * 3)) / 2, startY = 230, sW = 110, sH = 140, gapY = 20;
+                            for (let row = 0; row < 3; row++) {
+                                for (let col = 0; col < 3; col++) {
+                                    const i = skinPages[row][col]; 
+                                    const cx = startX + col * colW + (colW - sW) / 2;
+                                    const cy = startY + row * (sH + gapY);
+                                    if (mx >= cx && mx <= cx + sW && my >= cy && my <= cy + sH) {
+                                        previewSkinIndex = i; return;
+                                    }
+                                }
+                            }
+                        } else if (shopCategory === 'intro') {
+                            const boxW = 460;
+                            const boxX = (LOGIC_W - boxW) / 2;
+                            const boxY = 220; 
+                            let imgW = 400;
+                            let tempImgH = 0;
+                            if (jjImgs.length > 0 && jjImgs[0]) tempImgH = imgW * (jjImgs[0].height / jjImgs[0].width);
+                            let maxImgSpace = 320; let gapY = 15;
+                            if (tempImgH * 3 + gapY * 2 > maxImgSpace) {
+                                let scale = (maxImgSpace - gapY * 2) / (tempImgH * 3);
+                                imgW *= scale;
+                            }
+                            let currentY = boxY + 20;
+                            for (let i = 0; i < 3; i++) {
+                                if (jjImgs[i]) {
+                                    let actualW = imgW;
+                                    let actualH = actualW * (jjImgs[i].height / jjImgs[i].width);
+                                    let cx = boxX + (boxW - actualW) / 2;
+                                    if (mx >= cx && mx <= cx + actualW && my >= currentY && my <= currentY + actualH) {
+                                        previewIntroIndex = i; return;
+                                    }
+                                    currentY += actualH + gapY;
+                                }
+                            }
+                        }
+                    }
+                } else if (gameState === 'select_diff') {
+                    if (keyCode === 'KeyX' || keyCode === 'Escape') { gameState = 'select_role'; return; }
+                    if (keyCode === 'ArrowLeft') difficultyLevel = Math.max(1, difficultyLevel - 1);
+                    else if (keyCode === 'ArrowRight') difficultyLevel = Math.min(5, difficultyLevel + 1);
+                    else if (keyCode && keyCode.startsWith('Digit')) {
+                        const num = parseInt(keyCode.slice(-1));
+                        if (num >= 1 && num <= 5) difficultyLevel = num;
+                    } else if (mx !== null) {
+                        if (mx >= diffArrowLeftRect.x && mx <= diffArrowLeftRect.x + diffArrowLeftRect.w && my >= diffArrowLeftRect.y && my <= diffArrowLeftRect.y + diffArrowLeftRect.h) difficultyLevel = Math.max(1, difficultyLevel - 1);
+                        else if (mx >= diffArrowRightRect.x && mx <= diffArrowRightRect.x + diffArrowRightRect.w && my >= diffArrowRightRect.y && my <= diffArrowRightRect.y + diffArrowRightRect.h) difficultyLevel = Math.min(5, difficultyLevel + 1);
+                        else if (my > LOGIC_H / 2 + 80 && my < LOGIC_H / 2 + 180) startGameFromDiff();
+                    }
+                    if (keyCode === 'Space') startGameFromDiff();
+                } else if (gameState === 'ready') {
+                    if (keyCode === 'Space' || mx !== null) {
+                        gameState = 'playing'; bird.velocity = bird.jump; playSound('jump');
+                        if (getBgmStatus()) { const curr = getCurrentBgm(); if (audioCache[curr] && audioCache[curr].paused) audioCache[curr].play().catch(e=>{}); }
+                    }
+                } else if (gameState === 'playing') {
+                    if (!isPaused && (keyCode === 'Space' || mx !== null)) { 
+                        bird.velocity = bird.jump; 
+                        playSound('jump');
+                    }
+                } else if (gameState === 'over') {
+                    if (keyCode === 'Enter' || (mx !== null && my > LOGIC_H / 2 + 120)) {
+                        stopSound('fail');
+                        if (getBgmStatus()) { const curr = getCurrentBgm(); if (audioCache[curr]) audioCache[curr].play().catch(e => {}); }
+                        resetGame();
+                    }
+                }
+            }
+
+            function startGameFromDiff() {
+                bird.y = LOGIC_H / 2; bird.velocity = 0; pipes.length = 0; score = 0; coinScore = 0; runTotalCoin = 0; lives = 3;
+                invincible = false; invincibleTimer = 0; isBlinking = false; lastRunNewCoinRecord = false;
+                isDoubleCoin = false; doubleCoinTimer = 0; pipeCountSinceLastProp = 0; gameState = 'ready';
+                isPaused = false;
+            }
+
+            function getDifficultyParams() {
+                const level = difficultyLevel - 1; 
+                return { movingProb: level * 0.15, gapSize: 330 - level * 20, moveRange: level * 18, coinProb: 0.35 + level * 0.11, moveSpeed: 2.8 + level * 0.15 };
+            }
+
+            function createPipe() {
+                const params = getDifficultyParams();
+                const isMoving = Math.random() < params.movingProb;
+                const pipeGap = params.gapSize;
+                
+                let prevHeight = pipes.length > 0 ? pipes[pipes.length - 1].topHeight : LOGIC_H / 2;
+                let minTop = Math.max(80, prevHeight - 250);
+                let maxTop = Math.min(LOGIC_H - pipeGap - 80, prevHeight + 250);
+                
+                const topHeight = Math.random() * (maxTop - minTop) + minTop;
+
+                let generateProp = false;
+                pipeCountSinceLastProp++;
+                let baseProb = 0.02 + (difficultyLevel - 1) * 0.02; 
+                let pityLimit = Math.max(6, 20 - difficultyLevel * 2.8); 
+                
+                if (pipeCountSinceLastProp >= pityLimit) generateProp = true;
+                else generateProp = Math.random() < baseProb;
+                if (generateProp) pipeCountSinceLastProp = 0;
+
+                let generateCoin = false;
+                if (!generateProp) {
+                    generateCoin = Math.random() < params.coinProb;
+                    if (isDoubleCoin) generateCoin = true;
+                }
+
+                const newPipe = {
+                    x: LOGIC_W, pipeGap, topHeight, bottomY: topHeight + pipeGap,
+                    isMoving, direction: isMoving ? (Math.random() < 0.5 ? 1 : -1) : 0,
+                    moveRange: params.moveRange, moveSpeed: params.moveSpeed, originalTop: topHeight,
+                    hasProp: generateProp,
+                    coinType: generateCoin ? (isDoubleCoin ? 'double' : 'single') : 'none',
+                    coinYRel: null, propYRel: null, itemCollected: false, passed: false
+                };
+                if (newPipe.coinType !== 'none') newPipe.coinYRel = Math.random() * (pipeGap - 100) + 50;
+                if (newPipe.hasProp) newPipe.propYRel = Math.random() * (pipeGap - 100) + 50;
+                pipes.push(newPipe);
+            }
+
+            function checkCircleRect(cX, cY, cR, rX, rY, rW, rH) {
+                const closestX = Math.max(rX, Math.min(cX, rX + rW)); const closestY = Math.max(rY, Math.min(cY, rY + rH));
+                const dx = cX - closestX, dy = cY - closestY; return dx * dx + dy * dy < cR * cR;
+            }
+            function checkCircleCollision(c1x, c1y, c1r, c2x, c2y, c2r) {
+                const dx = c1x - c2x, dy = c1y - c2y; return dx * dx + dy * dy < (c1r + c2r) * (c1r + c2r);
+            }
+            function checkCollision() {
+                if (bird.y - bird.radius < -20 || bird.y + bird.radius > LOGIC_H) return true;
+                return pipes.some(p => checkCircleRect(bird.x, bird.y, bird.radius, p.x, 0, pipeWidth, p.topHeight) || checkCircleRect(bird.x, bird.y, bird.radius, p.x, p.bottomY, pipeWidth, LOGIC_H - p.bottomY));
+            }
+
+            function drawBrokenHeart(cx, cy, size) {
+                if (!brokenHeartImg) return;
+                const ratio = brokenHeartImg.width / brokenHeartImg.height; let w = size, h = size;
+                if (ratio > 1) h = size / ratio; else w = size * ratio;
+                ctx.imageSmoothingEnabled = false; ctx.drawImage(brokenHeartImg, cx - w / 2, cy - h / 2, w, h); ctx.imageSmoothingEnabled = true;
+            }
+
+            function drawPillar(x, y, w, h, isBottom) {
+                if (!pillarImg || h <= 0) return;
+                ctx.save(); ctx.imageSmoothingEnabled = false;
+                if (isBottom) { ctx.translate(x + w / 2, y + h / 2); ctx.scale(1, -1); ctx.drawImage(pillarImg, -w / 2, -h / 2, w, h); } 
+                else { ctx.drawImage(pillarImg, x, y, w, h); }
+                ctx.restore(); ctx.imageSmoothingEnabled = true;
+            }
+
+            function drawArrow(x, y, size, color, isLeft) {
+                ctx.fillStyle = color; ctx.beginPath();
+                if (isLeft) { ctx.moveTo(x + size, y); ctx.lineTo(x + size, y + size); ctx.lineTo(x, y + size / 2); } 
+                else { ctx.moveTo(x, y); ctx.lineTo(x, y + size); ctx.lineTo(x + size, y + size / 2); }
+                ctx.fill();
+            }
+
+            function drawImageContain(img, x, y, w, h) {
+                if (!img) return;
+                const ratio = img.width / img.height; let drawW = w, drawH = h;
+                if (ratio > w / h) drawH = w / ratio; else drawW = h * ratio;
+                const offsetX = (w - drawW) / 2, offsetY = (h - drawH) / 2;
+                ctx.drawImage(img, x + offsetX, y + offsetY, drawW, drawH);
+            }
+
+            function gameLoop() {
+                if (gameState === 'playing' && !isPaused) {
+                    if (invincibleTimer > 0) { invincibleTimer--; if (invincibleTimer <= 0) { invincible = false; isBlinking = false; } }
+                    
+                    if (isDoubleCoin) {
+                        doubleCoinTimer--;
+                        if (doubleCoinTimer <= 0) {
+                            isDoubleCoin = false;
+                            pipes.forEach(pipe => {
+                                if (pipe.coinType === 'double' && !pipe.itemCollected) {
+                                    pipe.coinType = 'single';
+                                }
+                            });
+                        }
+                    }
+
+                    bird.velocity += bird.gravity;
+                    if (invincible && bird.velocity > 4) bird.velocity = 4;
+                    bird.y += bird.velocity;
+
+                    if (pipes.length === 0 || pipes[pipes.length - 1].x < LOGIC_W - pipeSpacing) createPipe();
+
+                    pipes.forEach(pipe => {
+                        let currentSpeed = pipe.moveSpeed + (isDoubleCoin ? 1.0 : 0);
+                        pipe.x -= currentSpeed;
+
+                        if (pipe.isMoving) {
+                            const currentOscillateSpeed = isDoubleCoin ? (pipe.moveSpeed * 160) : (pipe.moveSpeed * 200);
+                            pipe.topHeight = pipe.originalTop + Math.sin(Date.now()/currentOscillateSpeed) * pipe.moveRange * pipe.direction;
+                            pipe.bottomY = pipe.topHeight + pipe.pipeGap;
+                        }
+                        
+                        if (pipe.coinType !== 'none' && !pipe.itemCollected) {
+                            let cYRel = pipe.coinYRel !== null ? pipe.coinYRel : pipe.pipeGap / 2;
+                            const coinX = pipe.x + pipeWidth / 2, coinY = pipe.topHeight + cYRel;
+                            const coinRadius = pipe.coinType === 'double' ? 35 : 26;
+                            
+                            if (checkCircleCollision(bird.x, bird.y, bird.radius, coinX, coinY, coinRadius)) {
+                                let addCoin = pipe.coinType === 'double' ? 2 : 1;
+                                coinScore += addCoin; runTotalCoin += addCoin; pipe.itemCollected = true;
+                                playSound('coin'); invincible = true; invincibleTimer = 75; isBlinking = false; 
+                                if (bird.velocity > 0) bird.velocity = 0; 
+                            }
+                        }
+
+                        if (pipe.hasProp && !pipe.itemCollected) {
+                            const propX = pipe.x + pipeWidth / 2, propY = pipe.topHeight + pipe.propYRel;
+                            if (checkCircleCollision(bird.x, bird.y, bird.radius, propX, propY, 40)) {
+                                pipe.itemCollected = true;
+                                if (isDoubleCoin) doubleCoinTimer += doubleCoinDuration;
+                                else { isDoubleCoin = true; doubleCoinTimer = doubleCoinDuration; }
+                                playSound('prop'); invincible = true; invincibleTimer = 75; isBlinking = false;
+                                if (bird.velocity > 0) bird.velocity = 0; 
+                                
+                                pipes.forEach(p => {
+                                    if (p !== pipe && p.x > bird.x && !p.itemCollected && !p.hasProp) {
+                                        p.coinType = 'double';
+                                        if (p.coinYRel === null) {
+                                            p.coinYRel = Math.random() * (p.pipeGap - 100) + 50;
+                                        }
+                                    }
+                                });
+                            }
+                        }
+
+                        if (!pipe.passed && pipe.x + pipeWidth < bird.x) { pipe.passed = true; score += 1; playSound('score'); }
+                    });
+                    while (pipes.length > 0 && pipes[0].x + pipeWidth < 0) pipes.shift();
+
+                    if (checkCollision() && !invincible) {
+                        lives--;
+                        if (lives <= 0) {
+                            let totalC = getTotalCoin() + runTotalCoin; localStorage.setItem(STORAGE_KEYS.totalCoin, totalC);
+                            let bestC = getBestCoin(); if (runTotalCoin > bestC) { localStorage.setItem(STORAGE_KEYS.bestCoin, runTotalCoin); lastRunNewCoinRecord = true; } else lastRunNewCoinRecord = false;
+                            let bestS = getBestScore(); if (score > bestS) localStorage.setItem(STORAGE_KEYS.bestScore, score);
+                            gameState = 'over';
+                            if (getBgmStatus()) { const curr = getCurrentBgm(); if (audioCache[curr]) audioCache[curr].pause(); }
+                            playSound('fail'); 
+                        } else {
+                            invincible = true; invincibleTimer = 90; isBlinking = true; bird.velocity = bird.jump;
+                        }
+                    }
+                }
+
+                if (bgImgs[currentBgIndex]) ctx.drawImage(bgImgs[currentBgIndex], 0, 0, LOGIC_W, LOGIC_H);
+                else { ctx.fillStyle = '#4EC0CA'; ctx.fillRect(0, 0, LOGIC_W, LOGIC_H); }
+
+                if (gameState === 'select_role') { drawSelectRoleScreen(); requestAnimationFrame(gameLoop); return; }
+                if (gameState === 'confirm_role') { drawSelectRoleScreen(); drawConfirmScreen(); requestAnimationFrame(gameLoop); return; }
+                if (gameState === 'shop') { drawShopScreen(); requestAnimationFrame(gameLoop); return; }
+                if (gameState === 'select_diff') { drawSelectDiffScreen(); requestAnimationFrame(gameLoop); return; }
+
+                pipes.forEach(pipe => {
+                    drawPillar(pipe.x, 0, pipeWidth, pipe.topHeight, false);
+                    drawPillar(pipe.x, pipe.bottomY, pipeWidth, LOGIC_H - pipe.bottomY, true);
+
+                    if (pipe.coinType !== 'none' && !pipe.itemCollected) {
+                        let cYRel = pipe.coinYRel !== null ? pipe.coinYRel : pipe.pipeGap / 2;
+                        ctx.imageSmoothingEnabled = false;
+                        if (pipe.coinType === 'double') {
+                            ctx.drawImage(coinDoubleImg, pipe.x + pipeWidth / 2 - 30, pipe.topHeight + cYRel - 30, 60, 60);
+                        } else {
+                            ctx.drawImage(coinImg, pipe.x + pipeWidth / 2 - 20, pipe.topHeight + cYRel - 20, 40, 40);
+                        }
+                        ctx.imageSmoothingEnabled = true;
+                    }
+                    if (pipe.hasProp && !pipe.itemCollected) {
+                        ctx.imageSmoothingEnabled = false;
+                        ctx.drawImage(propImg, pipe.x + pipeWidth / 2 - 40, pipe.topHeight + pipe.propYRel - 40, 80, 80);
+                        ctx.imageSmoothingEnabled = true;
+                    }
+                });
+
+                if (gameState === 'over') drawBrokenHeart(bird.x, bird.y, 80);
+                else if (currentSideImg) {
+                    const shouldDraw = !(isBlinking && !isPaused && Math.floor(invincibleTimer / 8) % 2 === 0);
+                    if (shouldDraw) {
+                        ctx.imageSmoothingEnabled = false;
+                        const sImg = currentSideImg;
+                        const targetH = 68;
+                        const sRatio = sImg.width / sImg.height;
+                        let sh = targetH;
+                        let sw = sh * sRatio;
+                        ctx.drawImage(sImg, bird.x - sw / 2, bird.y - sh / 2, sw, sh);
+                        ctx.imageSmoothingEnabled = true;
+                    }
+                }
+
+                if (gameState === 'playing' || gameState === 'over') drawHUD();
+                if (gameState === 'over') drawGameOverScreen();
+                else if (gameState === 'ready') drawReadyScreen();
+                
+                if (isPaused && gameState === 'playing') {
+                    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+                    ctx.fillRect(0, 0, LOGIC_W, LOGIC_H);
+                    
+                    ctx.fillStyle = 'white';
+                    ctx.font = 'bold 48px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('游戏已暂停', LOGIC_W / 2, LOGIC_H / 2 - 30);
+                    
+                    ctx.fillStyle = '#4CAF50';
+                    roundRect(ctx, resumeBtnRect.x, resumeBtnRect.y, resumeBtnRect.w, resumeBtnRect.h, 15);
+                    ctx.fill();
+                    
+                    ctx.fillStyle = 'white';
+                    ctx.beginPath();
+                    const triSize = 24;
+                    const triX = resumeBtnRect.x + resumeBtnRect.w / 2;
+                    const triY = resumeBtnRect.y + resumeBtnRect.h / 2;
+                    ctx.moveTo(triX - triSize/2, triY - triSize);
+                    ctx.lineTo(triX - triSize/2, triY + triSize);
+                    ctx.lineTo(triX + triSize, triY);
+                    ctx.closePath();
+                    ctx.fill();
+                    
+                    ctx.font = '18px Arial';
+                    ctx.fillText('按 空格键 继续', LOGIC_W / 2, resumeBtnRect.y + resumeBtnRect.h + 40);
+                }
+
+                requestAnimationFrame(gameLoop);
+            }
+
+            function drawHUD() {
+                ctx.save(); ctx.fillStyle = 'white'; ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 3; ctx.font = 'bold 32px Arial'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+                if (isDoubleCoin) { ctx.fillStyle = '#FFD700'; ctx.fillText(`双倍中! 已通过: ${score}`, 30, 30); }
+                else ctx.fillText(`已通过: ${score}`, 30, 30);
+                for (let i = 0; i < 3; i++) drawHeart(50 + i * 44, 90, i < lives);
+                ctx.textAlign = 'right'; ctx.fillStyle = 'gold'; ctx.strokeText(`金币: ${coinScore}`, LOGIC_W - 30, 30); ctx.fillText(`金币: ${coinScore}`, LOGIC_W - 30, 30);
+                ctx.fillStyle = '#fff'; ctx.font = 'bold 22px Arial'; ctx.strokeText(`最高: ${getBestCoin()}`, LOGIC_W - 30, 80); ctx.fillText(`最高: ${getBestCoin()}`, LOGIC_W - 30, 80);
+                if (isDoubleCoin) {
+                    let barWidth = 200, barHeight = 10, barX = LOGIC_W - barWidth - 30, barY = 110;
+                    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(barX, barY, barWidth, barHeight);
+                    ctx.fillStyle = '#FF69B4'; ctx.fillRect(barX, barY, Math.min((doubleCoinTimer / doubleCoinDuration), 1) * barWidth, barHeight);
+                }
+                drawBgmBtn(LOGIC_W - 140, 145);
+                if (gameState === 'playing' && !isPaused) drawPauseBtn(pauseBtnRect.x, pauseBtnRect.y); 
+                ctx.restore();
+            }
+
+            function drawSelectRoleScreen() {
+                ctx.fillStyle = 'white'; ctx.font = 'bold 24px Arial'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(`总金币: ${getTotalCoin()}`, 30, 55);
+
+                ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.strokeStyle = 'white'; ctx.lineWidth = 3;
+                roundRect(ctx, shopBtnRect.x, shopBtnRect.y, shopBtnRect.w, shopBtnRect.h, 10); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = 'white'; ctx.font = 'bold 24px Arial'; ctx.textAlign = 'center'; ctx.fillText('商店', shopBtnRect.x + shopBtnRect.w / 2, shopBtnRect.y + shopBtnRect.h / 2);
+
+                ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.strokeStyle = 'white'; ctx.lineWidth = 2;
+                roundRect(ctx, tutorialBtnRect.x, tutorialBtnRect.y, tutorialBtnRect.w, tutorialBtnRect.h, 10); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = 'white'; ctx.font = 'bold 18px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText('新手教程', tutorialBtnRect.x + tutorialBtnRect.w / 2, tutorialBtnRect.y + tutorialBtnRect.h / 2);
+
+                drawBgmBtn(bgmBtnRect.x, bgmBtnRect.y);
+
+                ctx.save(); ctx.textBaseline = 'middle'; const titleY = LOGIC_H * 0.22; ctx.font = 'bold 42px Arial';
+                ctx.textAlign = 'right'; ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 6;
+                ctx.strokeText('请选择您的', LOGIC_W / 2 - 10, titleY); ctx.fillText('请选择您的', LOGIC_W / 2 - 10, titleY);
+                ctx.textAlign = 'left'; ctx.fillStyle = '#FF69B4'; ctx.fillText('Bad Hero', LOGIC_W / 2 - 5, titleY); ctx.restore();
+
+                for (let c = 0; c < 3; c++) {
+                    const i = skinPages[rolePage][c];
+                    const cx = cardStartX + c * (cardW + cardGapX);
+                    const cy = cardStartY;
+                    
+                    let baseName = characterNames[c];
+                    let fullName = baseName;
+                    if (rolePage > 0) fullName = baseName + ' ' + (rolePage + 1);
+
+                    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+                    if (selectedRoleIndex === i) { ctx.strokeStyle = '#FF69B4'; ctx.lineWidth = 8; }
+                    else { ctx.strokeStyle = '#888'; ctx.lineWidth = 4; } 
+                    roundRect(ctx, cx, cy, cardW, cardH, 16); ctx.fill(); ctx.stroke();
+
+                    ctx.imageSmoothingEnabled = false;
+                    const fImg = frontImgs[i];
+                    if (fImg) {
+                        const targetH = 85; 
+                        const fRatio = fImg.width / fImg.height;
+                        let fh = targetH; let fw = fh * fRatio;
+                        if (fw > cardW - 20) { fw = cardW - 20; fh = fw / fRatio; }
+                        ctx.drawImage(fImg, cx + cardW / 2 - fw / 2, cy + 85 - fh / 2, fw, fh);
+                    }
+                    ctx.imageSmoothingEnabled = true;
+
+                    ctx.fillStyle = '#333'; ctx.font = 'bold 18px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                    if (fullName.length > 6) ctx.font = 'bold 14px Arial';
+                    ctx.fillText(fullName, cx + cardW / 2, cy + cardH - 25);
+
+                    if (!unlockedSkins.includes(i)) {
+                        ctx.fillStyle = 'rgba(0,0,0,0.5)'; roundRect(ctx, cx, cy, cardW, cardH, 16); ctx.fill();
+                        ctx.fillStyle = '#E67E22'; ctx.font = 'bold 16px Arial'; ctx.fillText('未解锁', cx + cardW / 2, cy + cardH / 2 + 30);
+                    }
+                }
+
+                drawArrow(roleArrowLeftRect.x, roleArrowLeftRect.y, roleArrowLeftRect.w, '#FF69B4', true);
+                drawArrow(roleArrowRightRect.x, roleArrowRightRect.y, roleArrowRightRect.w, '#FF69B4', false);
+
+                ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.font = '18px Arial'; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+                ctx.fillText('按 A / D 切换歌曲', LOGIC_W - 30, LOGIC_H - 120);
+                ctx.fillText('按 S 暂停/播放歌曲', LOGIC_W - 30, LOGIC_H - 90);
+                ctx.fillText('按 ← / → 切换页面', LOGIC_W - 30, LOGIC_H - 60);
+                ctx.fillText('按 Enter 进入 / 鼠标选择', LOGIC_W - 30, LOGIC_H - 30);
+                
+                if (previewTutorial) {
+                    ctx.fillStyle = 'rgba(0,0,0,0.85)'; ctx.fillRect(0, 0, LOGIC_W, LOGIC_H);
+                    if (tutorialImg) {
+                        const maxW = LOGIC_W - 60;
+                        const maxH = LOGIC_H - 200;
+                        const ratio = tutorialImg.width / tutorialImg.height;
+                        let dw = maxW, dh = maxW / ratio;
+                        if (dh > maxH) { dh = maxH; dw = dh * ratio; }
+                        
+                        const pad = 20;
+                        const cardX = (LOGIC_W - dw) / 2 - pad;
+                        const cardY = (LOGIC_H - dh) / 2 - pad;
+                        const cardW = dw + pad * 2;
+                        const cardH = dh + pad * 2 + 60;
+                        
+                        ctx.fillStyle = '#f0f0f0';
+                        roundRect(ctx, cardX, cardY, cardW, cardH, 20); ctx.fill();
+                        
+                        ctx.imageSmoothingEnabled = false; // 关键：关闭平滑处理，保证像素画质清晰
+                        ctx.drawImage(tutorialImg, (LOGIC_W - dw)/2, (LOGIC_H - dh)/2, dw, dh);
+                        ctx.imageSmoothingEnabled = true;
+                        
+                        ctx.fillStyle = '#333'; ctx.font = '20px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                        ctx.fillText('点击任意处关闭', LOGIC_W/2, cardY + cardH - 45);
+                    }
+                }
+            }
+
+            function drawConfirmScreen() {
+                ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(0, 0, LOGIC_W, LOGIC_H);
+                ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.strokeStyle = '#888'; ctx.lineWidth = 4; 
+                roundRect(ctx, LOGIC_W / 2 - 150, LOGIC_H / 2 - 80, 300, 180, 16); ctx.fill(); ctx.stroke();
+
+                ctx.fillStyle = '#333'; ctx.font = 'bold 24px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(`您确定选择`, LOGIC_W / 2, LOGIC_H / 2 - 30);
+                ctx.fillStyle = '#FF69B4';
+                
+                let col = currentPos % 3;
+                let row = Math.floor(currentPos / 3);
+                let selectedName = characterNames[col];
+                if (row > 0) selectedName += ' ' + (row + 1);
+                if (selectedName.length > 6) ctx.font = 'bold 20px Arial';
+                ctx.fillText(`${selectedName} 吗？`, LOGIC_W / 2, LOGIC_H / 2 + 10);
+
+                ctx.fillStyle = confirmFocus === 0 ? '#FF69B4' : '#ccc'; roundRect(ctx, confirmYesRect.x, confirmYesRect.y, confirmYesRect.w, confirmYesRect.h, 8); ctx.fill();
+                ctx.fillStyle = 'white'; ctx.font = 'bold 20px Arial'; ctx.fillText('确定', confirmYesRect.x + confirmYesRect.w / 2, confirmYesRect.y + confirmYesRect.h / 2);
+                ctx.fillStyle = confirmFocus === 1 ? '#FF69B4' : '#ccc'; roundRect(ctx, confirmNoRect.x, confirmNoRect.y, confirmNoRect.w, confirmNoRect.h, 8); ctx.fill();
+                ctx.fillStyle = confirmFocus === 1 ? 'white' : '#333'; ctx.fillText('取消', confirmNoRect.x + confirmNoRect.w / 2, confirmNoRect.y + confirmNoRect.h / 2);
+            }
+
+            function drawShopScreen() {
+                ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.strokeStyle = 'white'; ctx.lineWidth = 3;
+                roundRect(ctx, shopBackRect.x, shopBackRect.y, shopBackRect.w, shopBackRect.h, 10); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = 'white'; ctx.font = 'bold 24px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('返回', shopBackRect.x + shopBackRect.w / 2, shopBackRect.y + shopBackRect.h / 2);
+                
+                ctx.fillStyle = 'white'; ctx.font = 'bold 28px Arial'; ctx.textAlign = 'right'; ctx.fillText(`总金币: ${getTotalCoin()}`, LOGIC_W - 30, 55);
+                
+                drawBgmBtn(bgmBtnRect.x, bgmBtnRect.y);
+                
+                ctx.fillStyle = '#FFD700'; ctx.font = 'bold 44px "Courier New", monospace'; ctx.textAlign = 'center'; ctx.fillText('商店', LOGIC_W / 2, 100);
+
+                const drawTab = (rect, text, isActive) => {
+                    ctx.fillStyle = isActive ? '#FF69B4' : '#ffffff'; 
+                    roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 8); ctx.fill();
+                    
+                    ctx.fillStyle = isActive ? 'white' : '#888'; 
+                    ctx.font = 'bold 22px Arial'; ctx.fillText(text, rect.x + rect.w / 2, rect.y + rect.h / 2);
+                };
+                drawTab(catBgRect, '场景', shopCategory === 'bg'); 
+                drawTab(catMusicRect, '音乐', shopCategory === 'music'); 
+                drawTab(catSkinRect, '服饰', shopCategory === 'skin'); 
+                drawTab(catIntroRect, '简介', shopCategory === 'intro');
+
+                if (shopCategory === 'bg') {
+                    const drawCard = (index, cx, cy) => {
+                        ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.strokeStyle = (currentBgIndex === index) ? '#4A90E2' : '#888'; ctx.lineWidth = (currentBgIndex === index) ? 6 : 3;
+                        roundRect(ctx, cx, cy, gridCardW, gridCardH, 10); ctx.fill(); ctx.stroke();
+                        ctx.fillStyle = '#333'; ctx.font = 'bold 16px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                        if (bgNames[index].length > 4) ctx.font = 'bold 13px Arial';
+                        ctx.fillText(bgNames[index], cx + gridCardW/2, cy + 22);
+                        const picX = cx + 10, picY = cy + 42, picW = gridCardW - 20, picH = 75; 
+                        ctx.fillStyle = '#fff'; roundRect(ctx, picX, picY, picW, picH, 6); ctx.fill();
+                        if (bgImgs[index]) { ctx.save(); roundRect(ctx, picX + 4, picY + 4, picW - 8, picH - 8, 4); ctx.clip(); ctx.drawImage(bgImgs[index], picX + 4, picY + 4, picW - 8, picH - 8); ctx.restore(); }
+                        else { ctx.fillStyle = '#444'; roundRect(ctx, picX + 4, picY + 4, picW - 8, picH - 8, 4); ctx.fill(); }
+                        if (currentBgIndex === index) { ctx.fillStyle = '#4A90E2'; ctx.font = 'bold 18px Arial'; ctx.fillText('使用中', cx + gridCardW/2, cy + 145); }
+                        else if (unlockedBgs.includes(index)) { ctx.fillStyle = '#4E7C4B'; ctx.font = 'bold 18px Arial'; ctx.fillText('已解锁', cx + gridCardW/2, cy + 145); }
+                        else { ctx.fillStyle = '#E67E22'; ctx.font = 'bold 18px Arial'; ctx.fillText('未解锁', cx + gridCardW/2, cy + 145); }
+                    };
+                    if (shopPage === 0) for (let i = 0; i < 6; i++) drawCard(i, gridStartX + (i % 2) * (gridCardW + gridGapX), gridStartY + Math.floor(i / 2) * (gridCardH + gridGapY));
+                    else for (let i = 0; i < 4; i++) drawCard(i + 6, gridStartX + (i % 2) * (gridCardW + gridGapX), gridStartY + Math.floor(i / 2) * (gridCardH + gridGapY));
+                    
+                    if (shopPage === 1) drawPageBtn(prevPageRect.x, prevPageRect.y, prevPageRect.w, prevPageRect.h, '上一页');
+                    if (shopPage === 0) drawPageBtn(nextPageRect.x, nextPageRect.y, nextPageRect.w, nextPageRect.h, '下一页');
+                } else if (shopCategory === 'music') {
+                    const currentBgm = getCurrentBgm();
+                    for (let i = 0; i < 6; i++) {
+                        const cy = musicStartY + i * (musicCardH + musicGapY);
+                        let realIndex = musicPage * 6 + i; if (realIndex >= musicNames.length) break;
+                        const bgmId = musicIds[realIndex], bgmName = musicNames[realIndex];
+                        ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.strokeStyle = (currentBgm === bgmId) ? '#4A90E2' : '#888'; ctx.lineWidth = (currentBgm === bgmId) ? 6 : 3;
+                        roundRect(ctx, musicStartX, cy, musicCardW, musicCardH, 10); ctx.fill(); ctx.stroke();
+                        ctx.fillStyle = '#333'; let displayName = bgmName; let fontSize = 24; ctx.font = `bold ${fontSize}px Arial`;
+                        while (ctx.measureText(displayName).width > musicCardW - 30 && fontSize > 12) { fontSize -= 1; ctx.font = `bold ${fontSize}px Arial`; }
+                        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(displayName, musicStartX + musicCardW/2, cy + musicCardH/2 - 10);
+                        if (currentBgm === bgmId) { ctx.fillStyle = '#4A90E2'; ctx.font = '14px Arial'; ctx.fillText('正在播放', musicStartX + musicCardW/2, cy + musicCardH/2 + 20); }
+                        else if (unlockedBgms.includes(bgmId)) { ctx.fillStyle = '#4E7C4B'; ctx.font = '14px Arial'; ctx.fillText('点击切换', musicStartX + musicCardW/2, cy + musicCardH/2 + 20); }
+                        else { ctx.fillStyle = '#E67E22'; ctx.font = '14px Arial'; ctx.fillText('未解锁', musicStartX + musicCardW/2, cy + musicCardH/2 + 20); }
+                    }
+                    if (musicPage > 0) drawPageBtn(prevMusicPageRect.x, prevMusicPageRect.y, prevMusicPageRect.w, prevMusicPageRect.h, '上一页');
+                    if (musicPage < 2) drawPageBtn(nextMusicPageRect.x, nextMusicPageRect.y, nextMusicPageRect.w, nextMusicPageRect.h, '下一页');
+                } else if (shopCategory === 'skin') {
+                    const colW = 140, startX = (LOGIC_W - (colW * 3)) / 2, startY = 230, sW = 110, sH = 140, gapY = 20;
+                    for (let row = 0; row < 3; row++) {
+                        for (let col = 0; col < 3; col++) {
+                            const i = skinPages[row][col];
+                            const cx = startX + col * colW + (colW - sW) / 2;
+                            const cy = startY + row * (sH + gapY);
+
+                            ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.strokeStyle = '#888'; ctx.lineWidth = 3;
+                            roundRect(ctx, cx, cy, sW, sH, 10); ctx.fill(); ctx.stroke();
+
+                            ctx.imageSmoothingEnabled = false;
+                            const img = frontImgs[i];
+                            if (img) {
+                                const targetH = 70;
+                                const ratio = img.width / img.height; 
+                                let dh = targetH; let dw = dh * ratio;
+                                if (dw > sW - 20) { dw = sW - 20; dh = dw / ratio; }
+                                ctx.drawImage(img, cx + sW/2 - dw/2, cy + 15 + (80 - dh)/2, dw, dh);
+                            }
+                            ctx.imageSmoothingEnabled = true;
+
+                            let baseName = characterNames[col];
+                            let fullName = baseName;
+                            if (row > 0) fullName = baseName + ' ' + (row + 1);
+
+                            ctx.fillStyle = '#333'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                            if (fullName.length > 6) ctx.font = 'bold 12px Arial'; else ctx.font = 'bold 14px Arial';
+                            
+                            ctx.fillText(fullName, cx + sW/2, cy + sH - 32);
+                            
+                            if (unlockedSkins.includes(i)) { 
+                                ctx.fillStyle = '#999'; ctx.font = '12px Arial'; 
+                                ctx.fillText('已拥有', cx + sW/2, cy + sH - 12); 
+                            }
+                            else { 
+                                ctx.fillStyle = '#E67E22'; ctx.font = 'bold 12px Arial'; 
+                                ctx.fillText('30金币解锁', cx + sW/2, cy + sH - 12); 
+                            }
+                        }
+                    }
+                } else if (shopCategory === 'intro') {
+                    const boxW = 460;
+                    const boxX = (LOGIC_W - boxW) / 2;
+                    const boxY = 220; 
+                    const boxH = 650;
+                    
+                    ctx.fillStyle = 'white';
+                    roundRect(ctx, boxX, boxY, boxW, boxH, 15); ctx.fill();
+                    
+                    let imgW = 400; 
+                    let tempImgH = 0;
+                    if (jjImgs.length > 0 && jjImgs[0]) tempImgH = imgW * (jjImgs[0].height / jjImgs[0].width);
+                    let maxImgSpace = 320; let gapY = 15;
+                    
+                    if (tempImgH * 3 + gapY * 2 > maxImgSpace) {
+                        let scale = (maxImgSpace - gapY * 2) / (tempImgH * 3);
+                        imgW *= scale;
+                    }
+                    
+                    let currentY = boxY + 20;
+                    for (let i = 0; i < 3; i++) {
+                        if (jjImgs[i]) {
+                            let actualW = imgW;
+                            let actualH = actualW * (jjImgs[i].height / jjImgs[i].width);
+                            let cx = boxX + (boxW - actualW) / 2;
+                            
+                            ctx.drawImage(jjImgs[i], cx, currentY, actualW, actualH);
+                            currentY += actualH + gapY;
+                        }
+                    }
+                    
+                    currentY -= gapY; 
+                    ctx.fillStyle = '#888'; 
+                    ctx.font = '14px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('点击图片查看详情', boxX + boxW / 2, currentY + 15);
+                    
+                    currentY += 70; 
+                    
+                    currentY += 10;
+                    ctx.fillStyle = 'black';
+                    ctx.font = '16px Arial';
+                    ctx.textAlign = 'left';
+                    ctx.textBaseline = 'top';
+                    
+                    const textContent = "BadSweetheart，来自武汉洪山区的乐队，愿望是听起来像课间休息的走廊。乐队于2019年成立，由主唱贺铭洋（鹤鸣羊）、鼓手李烦（新世纪噪音小烦）与贝斯手姜红朗（姜姜）组成。\n乐队简称bsh/坏甜心。他们的音乐很好听哟！欢迎大家聆听&去现场支持感受！";
+                    
+                    let paragraphs = textContent.split('\n');
+                    
+                    let textStartX = boxX + 40; 
+                    const maxWidth = boxW - 80; 
+                    const lineHeight = 22;
+                    
+                    for (let p of paragraphs) {
+                        if (p === '') { currentY += lineHeight; continue; }
+                        let line = '';
+                        for (let k = 0; k < p.length; k++) {
+                            let testLine = line + p[k];
+                            let metrics = ctx.measureText(testLine);
+                            if (metrics.width > maxWidth && k > 0) {
+                                ctx.fillText(line, textStartX, currentY);
+                                line = p[k];
+                                currentY += lineHeight;
+                            } else {
+                                line = testLine;
+                            }
+                        }
+                        ctx.fillText(line, textStartX, currentY);
+                        currentY += lineHeight;
+                    }
+                }
+
+                if (previewIndex !== -1) drawPreviewScreen(previewIndex);
+                if (previewBgmIndex !== -1) {
+                    ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(0, 0, LOGIC_W, LOGIC_H);
+                    const bgmId = musicIds[previewBgmIndex]; const isUnlocked = unlockedBgms.includes(bgmId);
+                    ctx.fillStyle = 'white'; ctx.font = 'bold 28px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                    ctx.fillText(musicNames[previewBgmIndex], LOGIC_W / 2, LOGIC_H / 2 - 60);
+                    ctx.font = '18px Arial'; ctx.fillText(isUnlocked ? '是否切换至此音乐？' : '是否花费 30 金币解锁？', LOGIC_W / 2, LOGIC_H / 2 - 10);
+                    ctx.fillStyle = '#ccc'; roundRect(ctx, bgmConfirmNoRect.x, bgmConfirmNoRect.y, bgmConfirmNoRect.w, bgmConfirmNoRect.h, 10); ctx.fill();
+                    ctx.fillStyle = '#333'; ctx.font = 'bold 20px Arial'; ctx.fillText('否', bgmConfirmNoRect.x + bgmConfirmNoRect.w / 2, bgmConfirmNoRect.y + bgmConfirmNoRect.h / 2);
+                    ctx.fillStyle = isUnlocked ? '#4A90E2' : '#E67E22'; roundRect(ctx, bgmConfirmYesRect.x, bgmConfirmYesRect.y, bgmConfirmYesRect.w, bgmConfirmYesRect.h, 10); ctx.fill();
+                    ctx.fillStyle = 'white'; ctx.font = 'bold 20px Arial'; ctx.fillText(isUnlocked ? '确认使用' : '确认购买', bgmConfirmYesRect.x + bgmConfirmYesRect.w / 2, bgmConfirmYesRect.y + bgmConfirmYesRect.h / 2);
+                }
+                if (previewSkinIndex !== -1) drawPreviewSkinScreen(previewSkinIndex);
+                
+                if (previewIntroIndex !== -1) {
+                    ctx.fillStyle = 'rgba(0,0,0,0.85)'; ctx.fillRect(0, 0, LOGIC_W, LOGIC_H);
+                    if (jjImgs[previewIntroIndex]) {
+                        const maxW = LOGIC_W - 60;
+                        const maxH = LOGIC_H - 200;
+                        const ratio = jjImgs[previewIntroIndex].width / jjImgs[previewIntroIndex].height;
+                        let dw = maxW, dh = maxW / ratio;
+                        if (dh > maxH) { dh = maxH; dw = dh * ratio; }
+                        
+                        const pad = 20;
+                        const cardX = (LOGIC_W - dw) / 2 - pad;
+                        const cardY = (LOGIC_H - dh) / 2 - pad;
+                        const cardW = dw + pad * 2;
+                        const cardH = dh + pad * 2 + 60;
+                        
+                        ctx.fillStyle = '#f0f0f0';
+                        roundRect(ctx, cardX, cardY, cardW, cardH, 20); ctx.fill();
+                        
+                        ctx.drawImage(jjImgs[previewIntroIndex], (LOGIC_W - dw)/2, (LOGIC_H - dh)/2, dw, dh);
+                        
+                        ctx.fillStyle = '#333'; ctx.font = '20px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                        ctx.fillText('点击任意处关闭', LOGIC_W/2, cardY + cardH - 45);
+                    }
+                }
+            }
+
+            function drawPreviewScreen(index) {
+                ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, 0, LOGIC_W, LOGIC_H);
+                const cardW = 340, cardH = 560, cardX = (LOGIC_W - cardW) / 2, cardY = (LOGIC_H - cardH) / 2 - 20;
+                ctx.fillStyle = '#f0f0f0'; ctx.strokeStyle = '#888'; ctx.lineWidth = 4; roundRect(ctx, cardX, cardY, cardW, cardH, 20); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#333'; ctx.font = 'bold 28px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(bgNames[index], LOGIC_W / 2, cardY + 50);
+                const picH = 400, picW = picH * (9 / 16), picX = cardX + (cardW - picW) / 2, picY = cardY + 90;
+                ctx.fillStyle = '#fff'; ctx.strokeStyle = '#ddd'; ctx.lineWidth = 2; roundRect(ctx, picX, picY, picW, picH, 10); ctx.fill(); ctx.stroke();
+                if (bgImgs[index]) { ctx.save(); roundRect(ctx, picX + 6, picY + 6, picW - 12, picH - 12, 6); ctx.clip(); ctx.drawImage(bgImgs[index], picX + 6, picY + 6, picW - 12, picH - 12); ctx.restore(); }
+                else { ctx.fillStyle = '#444'; roundRect(ctx, picX + 6, picY + 6, picW - 12, picH - 12, 6); ctx.fill(); }
+                ctx.fillStyle = '#666'; ctx.font = 'bold 22px Arial'; ctx.fillText(bgDescs[index], LOGIC_W / 2, picY + picH + 25);
+                const btnY = LOGIC_H - 150;
+                ctx.fillStyle = '#ccc'; roundRect(ctx, closePreviewRect.x, btnY, closePreviewRect.w, closePreviewRect.h, 10); ctx.fill(); ctx.fillStyle = '#333'; ctx.font = 'bold 22px Arial'; ctx.fillText('关闭预览', closePreviewRect.x + closePreviewRect.w / 2, btnY + closePreviewRect.h / 2);
+                const isUnlocked = unlockedBgs.includes(index);
+                ctx.fillStyle = isUnlocked ? '#4A90E2' : '#E67E22'; roundRect(ctx, actionPreviewRect.x, btnY, actionPreviewRect.w, actionPreviewRect.h, 10); ctx.fill(); ctx.fillStyle = 'white';
+                if (isUnlocked) { ctx.font = 'bold 20px Arial'; ctx.fillText('确认使用', actionPreviewRect.x + actionPreviewRect.w / 2, btnY + actionPreviewRect.h / 2); }
+                else { ctx.font = 'bold 16px Arial'; ctx.fillText('确认解锁？(30币)', actionPreviewRect.x + actionPreviewRect.w / 2, btnY + actionPreviewRect.h / 2); }
+            }
+
+            function drawPreviewSkinScreen(index) {
+                ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, 0, LOGIC_W, LOGIC_H);
+                const cardW = 340, cardH = 450, cardX = (LOGIC_W - cardW) / 2, cardY = (LOGIC_H - cardH) / 2 - 50;
+                ctx.fillStyle = '#f0f0f0'; ctx.strokeStyle = '#888'; ctx.lineWidth = 4; roundRect(ctx, cardX, cardY, cardW, cardH, 20); ctx.fill(); ctx.stroke();
+
+                ctx.imageSmoothingEnabled = false;
+                if (frontImgs[index]) drawImageContain(frontImgs[index], cardX + 30, cardY + 80, 120, 120);
+                if (sideImgs[index]) drawImageContain(sideImgs[index], cardX + 190, cardY + 80, 120, 120);
+                ctx.imageSmoothingEnabled = true;
+
+                ctx.fillStyle = '#333'; ctx.font = 'bold 24px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                
+                let row = 0, col = 0;
+                for(let r=0; r<3; r++) for(let c=0; c<3; c++) if(skinPages[r][c] === index) { row = r; col = c; }
+                let fullName = characterNames[col];
+                if (row > 0) fullName += ' ' + (row + 1);
+                ctx.fillText(fullName, LOGIC_W / 2, cardY + 250);
+
+                const isUnlocked = unlockedSkins.includes(index);
+                ctx.font = '18px Arial';
+                if (isUnlocked) ctx.fillText('已拥有该角色服装', LOGIC_W / 2, cardY + 300);
+                else { ctx.fillStyle = '#E67E22'; ctx.fillText('解锁需 30 金币', LOGIC_W / 2, cardY + 300); }
+
+                const btnY = LOGIC_H - 150;
+                
+                if (isUnlocked) {
+                    const cw = 140, cx = LOGIC_W / 2 - cw / 2;
+                    ctx.fillStyle = '#ccc'; roundRect(ctx, cx, btnY, cw, closePreviewRect.h, 10); ctx.fill();
+                    ctx.fillStyle = '#333'; ctx.font = 'bold 22px Arial'; ctx.fillText('关闭预览', cx + cw / 2, btnY + closePreviewRect.h / 2);
+                } else {
+                    ctx.fillStyle = '#ccc'; roundRect(ctx, closePreviewRect.x, btnY, closePreviewRect.w, closePreviewRect.h, 10); ctx.fill();
+                    ctx.fillStyle = '#333'; ctx.font = 'bold 22px Arial'; ctx.fillText('关闭预览', closePreviewRect.x + closePreviewRect.w / 2, btnY + closePreviewRect.h / 2);
+                    
+                    ctx.fillStyle = '#E67E22'; roundRect(ctx, actionPreviewRect.x, btnY, actionPreviewRect.w, actionPreviewRect.h, 10); ctx.fill();
+                    ctx.fillStyle = 'white'; ctx.font = 'bold 18px Arial'; ctx.fillText('确认购买', actionPreviewRect.x + actionPreviewRect.w / 2, btnY + actionPreviewRect.h / 2);
+                }
+            }
+
+            function drawSelectDiffScreen() {
+                ctx.fillStyle = 'rgba(0,0,0,0.75)'; 
+                ctx.fillRect(30, LOGIC_H / 2 - 300, LOGIC_W - 60, 600);
+                
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillStyle = '#FFD700'; ctx.font = 'bold 44px "Courier New", monospace'; ctx.fillText('难度选择', LOGIC_W / 2, LOGIC_H / 2 - 130);
+                drawArrow(diffArrowLeftRect.x, diffArrowLeftRect.y, diffArrowLeftRect.w, difficultyLevel > 1 ? '#FF69B4' : 'rgba(255,255,255,0.3)', true);
+                drawArrow(diffArrowRightRect.x, diffArrowRightRect.y, diffArrowRightRect.w, difficultyLevel < 5 ? '#FF69B4' : 'rgba(255,255,255,0.3)', false);
+                ctx.fillStyle = '#FFD700'; ctx.font = 'bold 54px Arial'; ctx.fillText(difficultyLevel, LOGIC_W / 2, LOGIC_H / 2 - 60);
+                ctx.fillStyle = '#ddd'; ctx.font = '20px Arial'; ctx.fillText('共5个等级，数字越大越难', LOGIC_W / 2, LOGIC_H / 2 + 10);
+                ctx.fillStyle = 'white'; ctx.font = '18px Arial';
+                
+                let row = Math.floor(currentPos / 3);
+                let col = currentPos % 3;
+                let nameStr = characterNames[col];
+                if (row > 0) nameStr += ' ' + (row + 1);
+                ctx.fillText('已选角色: ' + nameStr, LOGIC_W / 2, LOGIC_H / 2 + 60);
+
+                ctx.textAlign = 'right'; 
+                ctx.fillStyle = '#FF69B4'; 
+                ctx.font = 'bold 20px Arial'; 
+                ctx.fillText('按X回到主页', LOGIC_W - 40, LOGIC_H / 2 + 100);
+                
+                ctx.fillStyle = 'white'; 
+                ctx.font = '18px Arial'; 
+                ctx.fillText('按 S 暂停/播放歌曲', LOGIC_W - 40, LOGIC_H / 2 + 140);
+                ctx.fillText('按 W 暂停游戏', LOGIC_W - 40, LOGIC_H / 2 + 180);
+                ctx.fillText('按空格/点击屏幕操控角色上升', LOGIC_W - 40, LOGIC_H / 2 + 220);
+                ctx.fillText('按空格/点击屏幕进入游戏', LOGIC_W - 40, LOGIC_H / 2 + 260);
+            }
+
+            function drawReadyScreen() {
+                ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(60, LOGIC_H / 2 - 100, LOGIC_W - 120, 200);
+                ctx.fillStyle = 'white'; ctx.font = 'bold 32px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText('按 空格 / 点击屏幕 开始', LOGIC_W / 2, LOGIC_H / 2 - 50); 
+                ctx.fillText('ヽ(°▽°)ノ', LOGIC_W / 2, LOGIC_H / 2);
+                ctx.font = '20px Arial';
+                
+                let row = Math.floor(currentPos / 3);
+                let col = currentPos % 3;
+                let nameStr = characterNames[col];
+                if (row > 0) nameStr += ' ' + (row + 1);
+                ctx.fillText(`角色: ${nameStr} | 难度: ${difficultyLevel}`, LOGIC_W / 2, LOGIC_H / 2 + 50);
+            }
+
+            function drawGameOverScreen() {
+                ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.fillRect(40, LOGIC_H / 2 - 280, LOGIC_W - 80, 560);
+                ctx.save(); ctx.fillStyle = '#e74c3c'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.font = 'bold 44px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.strokeText('BAD!', LOGIC_W / 2, LOGIC_H / 2 - 230); ctx.fillText('BAD!', LOGIC_W / 2, LOGIC_H / 2 - 230); ctx.restore();
+                drawBrokenHeart(LOGIC_W / 2, LOGIC_H / 2 - 150, 90);
+                ctx.save(); ctx.fillStyle = '#e74c3c'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.font = 'bold 26px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.strokeText('请保持你的 Sweet Heart！', LOGIC_W / 2, LOGIC_H / 2 - 60); ctx.fillText('请保持你的 Sweet Heart！', LOGIC_W / 2, LOGIC_H / 2 - 60); ctx.restore();
+                ctx.fillStyle = '#8E656F'; ctx.font = 'bold 24px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(`已通过: ${score}`, LOGIC_W / 2, LOGIC_H / 2 + 10); ctx.fillText(`本局金币: ${coinScore}`, LOGIC_W / 2, LOGIC_H / 2 + 55);
+                ctx.fillText(`金币累加: ${getTotalCoin()}`, LOGIC_W / 2, LOGIC_H / 2 + 100); ctx.fillText(`历史最高金币: ${getBestCoin()}`, LOGIC_W / 2, LOGIC_H / 2 + 145);
+                if (lastRunNewCoinRecord) { ctx.fillStyle = '#e74c3c'; ctx.font = 'bold 20px Arial'; ctx.fillText('🎉 金币新纪录！', LOGIC_W / 2, LOGIC_H / 2 + 190); }
+                ctx.fillStyle = '#8E656F'; ctx.font = '20px Arial'; ctx.fillText('按 ENTER 或点击下方返回', LOGIC_W / 2, LOGIC_H / 2 + 240);
+            }
+
+            function drawHeart(cx, cy, filled) {
+                ctx.save(); ctx.beginPath(); ctx.moveTo(cx, cy + 6); ctx.bezierCurveTo(cx + 10, cy - 8, cx + 22, cy + 6, cx, cy + 20); ctx.bezierCurveTo(cx - 22, cy + 6, cx - 10, cy - 8, cx, cy + 6); ctx.closePath();
+                ctx.fillStyle = filled ? '#e74c3c' : 'rgba(255,255,255,0.3)'; ctx.fill(); ctx.strokeStyle = filled ? '#fff' : 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
+            }
+
+            function roundRect(c, x, y, w, h, r) {
+                c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+            }
+
+            function resetGame() {
+                gameState = 'select_role'; selectedRoleIndex = skinPages[0][0]; currentPos = 0; rolePage = 0;
+                currentSideImg = null; difficultyLevel = 1;
+                pipes.length = 0; score = 0; coinScore = 0; runTotalCoin = 0; lives = 3;
+                invincible = false; invincibleTimer = 0; isBlinking = false; lastRunNewCoinRecord = false;
+                isDoubleCoin = false; doubleCoinTimer = 0; pipeCountSinceLastProp = 0;
+                currentBgIndex = getCurrentBg();
+                isPaused = false;
+            }
+
+            gameLoop();
+        }).catch(err => {
+            console.error(err);
+            alert('游戏资源加载失败，请检查图片路径是否正确\n' + err.message);
+        });
+    </script>
+</body>
+</html>
